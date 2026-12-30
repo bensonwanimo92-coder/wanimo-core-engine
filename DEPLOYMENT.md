@@ -2,32 +2,22 @@
 
 ## Cloudflare dashboard Git deployment settings
 
-Connect repository `bensonwanimo92-coder/Bot.py`, then use these exact settings:
+Use repository `bensonwanimo92-coder/wanimo-core-engine`, production branch `main`,
+root directory `/`, framework preset `None` / `Other`, and deploy command
+`npx wrangler deploy`. Run `npm install` if a separate install command is requested.
 
-- Production branch: `wanimo-core-engine`
-- Root directory: `engine`
-- Framework preset: `None` / `Other`
-- Build command: leave empty
-- Build output directory: leave empty
-- Deploy command: `npx wrangler deploy`
+## Required Cloudflare bindings and secrets
 
-Do not set the repository root as the Worker root. The Wrangler configuration is `engine/wrangler.toml`; Cloudflare must run Wrangler from the `engine` directory. If Cloudflare offers a separate install command, use `npm install`.
+The repository's `wrangler.toml` declares:
+- Workers AI binding: `AI`
+- R2 binding: `MODEL_BUCKET` -> bucket `wanimo-models`
+- R2 object key: `Wanimo_R2_Model_Package.zip`
 
-## What this deploys
+Set the Worker secret `WANIMO_API_KEY` to a strong private-test key. Do not commit it,
+send it in chat, or place it in the Android APK. Ensure the selected Cloudflare account owns
+the `wanimo-models` bucket before deploying.
 
-The Cloudflare Worker gateway in this directory. It uses the Workers AI binding configured in `wrangler.toml`. It does not upload or host the 3 GB training engine; R2 is for model artifacts and checkpoints.
-
-## One-time setup
-
-1. Open the Cloudflare dashboard and select the account that owns the `wanimo-models` R2 bucket.
-2. Connect the Git repository using the settings above.
-3. Ensure the Workers AI binding named `AI` is enabled. It is declared in `wrangler.toml`.
-4. Generate a strong random private-test key and add it as the Worker secret named `WANIMO_API_KEY`. Do not commit it or paste it into chat.
-5. Deploy the Worker.
-
-## CLI alternative
-
-From the repository's `engine` directory, with Wrangler authenticated to the correct Cloudflare account:
+## Deploy
 
 ```bash
 npm install
@@ -35,23 +25,28 @@ npx wrangler secret put WANIMO_API_KEY
 npx wrangler deploy
 ```
 
-When prompted for the secret, paste the generated key into the terminal prompt, not into source code.
-
-## Verify deployment
-
-Replace the hostname with the Worker URL shown by Cloudflare:
+## Verify the R2 bridge
 
 ```bash
-curl -i https://YOUR-WORKER.workers.dev/health
-curl -i https://YOUR-WORKER.workers.dev/ready
+curl -i https://YOUR-WORKER.workers.dev/v1/training/package \
+  -H "Authorization: Bearer YOUR_PRIVATE_WORKER_KEY"
 ```
 
-A successful `/health` response proves the Worker is reachable, not that inference is working. Then test an authenticated request to `/v1/chat/completions` using the private-test key.
+Expected JSON includes `"status":"available"` and the uploaded object's byte size.
+Then stage and inspect it on the private GPU host:
 
-## Security boundary
+```bash
+export WANIMO_API_BASE="https://YOUR-WORKER.workers.dev"
+export WANIMO_API_KEY="YOUR_PRIVATE_WORKER_KEY"
+python model/load_r2_package.py --output-dir /data/wanimo
+```
 
-The current Worker accepts one shared bearer secret. This is only for private testing. Do not distribute an APK containing that key. Before public release, replace this with user authentication that issues short-lived tokens and enforce per-user limits. Never expose the Cloudflare account API token or R2 secret to the Android app.
+The loader reports whether the ZIP contains a full Transformers model, a LoRA adapter,
+raw training checkpoints, or no recognized weights. It does not guess the training format.
 
-## Model hosting boundary
+## Important runtime boundary
 
-Workers AI currently supplies hosted inference for the configured model. The trained Wanimo checkpoints in R2 are not automatically loaded by this Worker. A separate GPU inference host and adapter are required before the custom-trained checkpoint can serve requests.
+The Worker can securely stream the R2 object but cannot load multi-gigabyte custom weights.
+The existing chat route continues to use Workers AI until a compatible GPU host loads and
+passes inference tests with the custom checkpoint. Do not claim the custom model is live until
+that test and the Android-to-API test both pass.
