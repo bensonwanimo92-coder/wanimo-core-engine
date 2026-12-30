@@ -1,7 +1,8 @@
 export interface Env {
   AI: Ai;
   MODEL_BUCKET: R2Bucket;
-  WANIMO_API_KEY: string;
+  WANIMO_API_KEY?: string;
+  WANIMO_API_KEYS?: string;
   WANIMO_MODEL_ID?: string;
   WANIMO_CHECKPOINT_OBJECT?: string;
 }
@@ -27,8 +28,10 @@ function json(data: unknown, status = 200, extraHeaders: Record<string, string> 
 
 function authorized(request: Request, env: Env): boolean {
   const supplied = request.headers.get("Authorization") ?? "";
-  const expected = `Bearer ${env.WANIMO_API_KEY ?? ""}`;
-  if (!env.WANIMO_API_KEY || supplied.length !== expected.length) return false;
+  // Accept both deployed secret spellings for backward compatibility.
+  const key = env.WANIMO_API_KEY ?? env.WANIMO_API_KEYS ?? "";
+  const expected = `Bearer ${key}`;
+  if (!key || supplied.length !== expected.length) return false;
   let mismatch = 0;
   for (let i = 0; i < expected.length; i++) mismatch |= supplied.charCodeAt(i) ^ expected.charCodeAt(i);
   return mismatch === 0;
