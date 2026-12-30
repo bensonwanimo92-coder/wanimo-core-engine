@@ -6,5 +6,10 @@ workers_dev = true
 [ai]
 binding = "AI"
 
+[[r2_buckets]]
+binding = "MODEL_BUCKET"
+bucket_name = "wanimo-models"
+
 [vars]
 WANIMO_MODEL_ID = "@cf/qwen/qwen3.8-27b"
+WANIMO_CHECKPOINT_OBJECT = "Wanimo_R2_Model_Package.zip"
